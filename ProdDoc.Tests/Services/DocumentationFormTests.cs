@@ -11,13 +11,50 @@ public class DocumentationFormTests
     // ---------- walidacja ----------
 
     [Fact]
-    public void EmptyForm_RequiresInjectorAndMold()
+    public void EmptyForm_RequiresInjectorMoldAndRobotChoice()
     {
         var errors = DocumentationFormValidator.Validate(new DocumentationForm());
 
-        Assert.Equal(2, errors.Count);
+        Assert.Equal(3, errors.Count);
         Assert.Contains(errors, e => e.Field == "Injector");
         Assert.Contains(errors, e => e.Field == "Mold");
+        Assert.Contains(errors, e => e.Field == "WorksWithRobot");
+    }
+
+    [Fact]
+    public void RobotChoice_NotChosen_IsRejected()
+    {
+        var form = TestForms.Valid();
+        form.WorksWithRobot = null;
+
+        var errors = DocumentationFormValidator.Validate(form);
+
+        Assert.Single(errors);
+        Assert.Equal("WorksWithRobot", errors[0].Field);
+    }
+
+    // "Bez robota" (false) to pełnoprawna odpowiedź. Ten test pilnuje, żeby nikt nie zamienił
+    // sprawdzenia "is null" na "!WorksWithRobot" (wtedy "bez robota" byłoby uznane za brak wyboru).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RobotChoice_EitherAnswer_IsAccepted(bool answer)
+    {
+        var form = TestForms.Valid();
+        form.WorksWithRobot = answer;
+
+        Assert.Empty(DocumentationFormValidator.Validate(form));
+    }
+
+    // Wtryskarka bez robota w słowniku i odpowiedź "z robotem" to tylko ostrzeżenie w UI, nie błąd zapisu.
+    [Fact]
+    public void RobotChoice_WithInjectorWithoutRobot_IsNotARejection()
+    {
+        var form = TestForms.Valid();
+        form.SetInjector(new InjectorOption(5, 5, "STK 900", null));
+        form.WorksWithRobot = true;
+
+        Assert.Empty(DocumentationFormValidator.Validate(form));
     }
 
     [Fact]
@@ -107,5 +144,29 @@ public class DocumentationFormTests
 
         form.SetMold(new MoldOption("200", "Pokrywka"));
         Assert.False(form.IsEmpty);
+    }
+
+    // Sam wybór "z robotem / bez robota" to już dane: autozapis ma założyć wpis roboczy.
+    // Dotyczy też "bez robota" (false), które łatwo pomylić z "nic nie wybrano".
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void IsEmpty_FalseWhenOnlyRobotChoiceIsMade(bool answer)
+    {
+        var form = new DocumentationForm { WorksWithRobot = answer };
+
+        Assert.False(form.IsEmpty);
+    }
+
+    [Fact]
+    public void ChangingInjector_DoesNotResetRobotChoice()
+    {
+        var form = new DocumentationForm();
+        form.SetInjector(new InjectorOption(3, 3, "STK 900", "Wittmann W843PRO-0921"));
+        form.WorksWithRobot = false;
+
+        form.SetInjector(new InjectorOption(4, 4, "STK 900", "HAHN PL 115 CNC/A"));
+
+        Assert.False(form.WorksWithRobot);   // to odpowiedź użytkownika, nie dana ze słownika
     }
 }

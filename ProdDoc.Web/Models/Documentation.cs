@@ -11,8 +11,15 @@ public class Documentation
     /// <summary>0 = roboczy (autozapis), 1 = zapisany.</summary>
     public DocumentationStatus Status { get; set; }
 
+    /// <summary>
+    /// Praca z robotem: true = z robotem, false = bez robota, null = nie wybrano.
+    /// Null to trzeci stan, a nie "false": w szkicu znaczy "jeszcze nie wybrano",
+    /// w starym zapisanym wpisie (sprzed tej opcji) "brak danych". Zapisany wpis musi mieć wybór
+    /// (pilnuje tego walidator i ograniczenie CK_Documentations_RobotChoice w SQL).
+    /// </summary>
+    public bool? WorksWithRobot { get; set; }
+
     public List<DocumentationItem> Items { get; set; } = new();
-    public bool? HasRobot { get; set; }
 }
 
 public enum DocumentationStatus : byte

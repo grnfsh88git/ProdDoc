@@ -65,19 +65,33 @@ else
                      Selected="@((InjectorOption? o) => OnInjectorSelected(o))" />
     </ItemCard>
 
-
-
-
     @* 2. Robot: wynika z wtryskarki, nie wybieramy go ręcznie *@
+    <ItemCard Title="2. Robot" Item="_form.Robot" DisabledHint="Robot ustawi się po wybraniu wtryskarki z robotem."
+              OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync">
+        <MudText Typo="Typo.body1">@RobotText</MudText>
 
+        @* Praca z robotem: wybór obowiązkowy, domyślnie nic nie zaznaczone (WorksWithRobot = null).
+           To pole jest niezależne od słownika: odpowiada użytkownik, a nie wtryskarka. *@
+        <div>
+            <MudText Typo="Typo.caption">Praca z robotem (wymagane)</MudText>
+            <MudRadioGroup T="bool?" Value="_form.WorksWithRobot" ValueChanged="OnRobotChoiceChanged">
+                <MudRadio T="bool?" Value="@((bool?)true)" Color="Color.Primary" Size="Size.Large">Z robotem</MudRadio>
+                <MudRadio T="bool?" Value="@((bool?)false)" Color="Color.Primary" Size="Size.Large">Bez robota</MudRadio>
+            </MudRadioGroup>
+            @if (Err("WorksWithRobot") is { } robotChoiceError)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Error">@robotChoiceError</MudText>
+            }
+        </div>
 
-            <ItemCard Title="2 Robot" Item="_form.Robot" DisabledHint="Robot ustawi się po wybraniu wtryskarki z robotem."
-                      OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync">
-                <MudText Typo="Typo.body1">@RobotText</MudText>
-            </ItemCard>
-
-
-
+        @* Tylko ostrzeżenie, bez blokady zapisu: słownik w bazie "raporty" jest edytowany ręcznie i może być nieaktualny. *@
+        @if (_form.WorksWithRobot == true && _form.Injector.HasSelection && !_form.Robot.HasSelection)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">
+                Wybrana wtryskarka nie ma robota w słowniku, a zaznaczono „Z robotem”. Sprawdź, czy wybór jest właściwy.
+            </MudAlert>
+        }
+    </ItemCard>
 
     @* 3. Forma *@
     <ItemCard Title="3. Forma" Item="_form.Mold" DisabledHint="Najpierw wybierz formę."
@@ -311,6 +325,16 @@ else
         if (newKey != _form.Injector.Key) PhotoService.Remove(_form.Robot);
 
         _form.SetInjector(option);
+        NotifyChanged();
+    }
+
+    /// <summary>
+    /// Wybór "z robotem / bez robota". Zmiana wtryskarki go nie zeruje (to odpowiedź użytkownika),
+    /// a sam wybór uruchamia autozapis jak każde inne pole.
+    /// </summary>
+    private void OnRobotChoiceChanged(bool? value)
+    {
+        _form.WorksWithRobot = value;
         NotifyChanged();
     }
 

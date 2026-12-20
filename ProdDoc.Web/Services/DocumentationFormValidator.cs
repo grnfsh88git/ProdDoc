@@ -7,7 +7,7 @@ public sealed record ValidationError(string Field, string Message);
 
 /// <summary>
 /// Reguły zapisu końcowego. Wpis ROBOCZY nie jest walidowany (może być niepełny).
-/// Obowiązkowe: wtryskarka i forma. Reszta opcjonalna, ale to co dodano, musi być kompletne.
+/// Obowiązkowe: wtryskarka, forma i wybór "z robotem / bez robota". Reszta opcjonalna, ale to co dodano, musi być kompletne.
 /// </summary>
 public static class DocumentationFormValidator
 {
@@ -23,6 +23,9 @@ public static class DocumentationFormValidator
 
         if (!form.Injector.HasSelection) errors.Add(new("Injector", "Wybierz wtryskarkę."));
         if (!form.Mold.HasSelection) errors.Add(new("Mold", "Wybierz formę."));
+
+        // Sprawdzamy "is null", a nie "!WorksWithRobot": false ("bez robota") to pełnoprawna odpowiedź.
+        if (form.WorksWithRobot is null) errors.Add(new("WorksWithRobot", "Wybierz: z robotem albo bez robota."));
 
         CheckNote("Injector", form.Injector, errors);
         CheckNote("Robot", form.Robot, errors);

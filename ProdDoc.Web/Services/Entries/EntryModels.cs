@@ -25,21 +25,43 @@ public sealed class EntryBrowserOptions
 /// <summary>
 /// Filtry listy. Puste pole = bez filtra. Klucze to te same wartości, które zapisuje formularz
 /// w kolumnie SourceKey (ID wtryskarki, numer formy). Zakres dat: oba końce włącznie (cały dzień "Do").
+/// WorksWithRobot: null = wszystkie wpisy, true = tylko "z robotem", false = tylko "bez robota".
+/// Wpisy bez danych (stare, sprzed tej opcji) łapie wyłącznie "wszystkie": ani "z robotem", ani "bez robota".
 /// </summary>
 public sealed record EntryFilter(
     string? InjectorKey = null,
     string? MoldKey = null,
     DateTime? From = null,
-    DateTime? To = null)
+    DateTime? To = null,
+    bool? WorksWithRobot = null)
 {
     public bool IsEmpty =>
         string.IsNullOrWhiteSpace(InjectorKey) && string.IsNullOrWhiteSpace(MoldKey)
-        && From is null && To is null;
+        && From is null && To is null && WorksWithRobot is null;
+}
+
+/// <summary>
+/// Napis dla wyboru "praca z robotem". Jedno miejsce dla listy i podglądu, żeby oba ekrany mówiły to samo.
+/// Null to nie "bez robota": to stary wpis, w którym nikt na to pytanie nie odpowiadał.
+/// </summary>
+public static class RobotChoiceText
+{
+    public const string WithRobot = "Z robotem";
+    public const string WithoutRobot = "Bez robota";
+    public const string NoData = "brak danych";
+
+    public static string For(bool? worksWithRobot) => worksWithRobot switch
+    {
+        true => WithRobot,
+        false => WithoutRobot,
+        null => NoData
+    };
 }
 
 /// <summary>Jedna karta na liście wpisów.</summary>
 /// <param name="Injector">Nazwa wtryskarki (kopia z chwili zapisu).</param>
 /// <param name="Mold">Opis formy (kopia z chwili zapisu).</param>
+/// <param name="WorksWithRobot">true = z robotem, false = bez robota, null = brak danych (stary wpis).</param>
 /// <param name="PhotoCount">Ile pozycji wpisu ma zdjęcie.</param>
 /// <param name="ThumbnailFileNames">
 /// Nazwy plików pierwszych zdjęć (do miniaturek). Pusta lista, gdy ThumbnailsPerEntry = 0.
@@ -48,9 +70,9 @@ public sealed record EntryFilter(
 public sealed record EntryListItem(
     int Id,
     DateTime CreatedAt,
-    bool? HasRobot,
     string? Injector,
     string? Mold,
+    bool? WorksWithRobot,
     int PhotoCount,
     IReadOnlyList<string> ThumbnailFileNames);
 
@@ -67,11 +89,14 @@ public sealed record EntryItemView(
     public bool HasPhoto => !string.IsNullOrWhiteSpace(PhotoFileName);
 }
 
-/// <summary>Pełny wpis do podglądu. Pozycje pojedyncze mogą być null (sekcje opcjonalne albo bez robota).</summary>
+/// <summary>
+/// Pełny wpis do podglądu. Pozycje pojedyncze mogą być null (sekcje opcjonalne albo bez robota).
+/// WorksWithRobot: true = z robotem, false = bez robota, null = brak danych (stary wpis).
+/// </summary>
 public sealed record EntryDetails(
     int Id,
     DateTime CreatedAt,
-    bool? HasRobot,
+    bool? WorksWithRobot,
     EntryItemView? Injector,
     EntryItemView? Robot,
     EntryItemView? Mold,

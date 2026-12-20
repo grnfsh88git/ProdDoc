@@ -15,6 +15,12 @@ public class DocumentationForm
 
     public FormItem Mold { get; set; } = new();
 
+    /// <summary>
+    /// Praca z robotem: true = z robotem, false = bez robota, null = nie wybrano (stan początkowy).
+    /// To odpowiedź użytkownika, więc zmiana wtryskarki jej nie zeruje (inaczej niż robot, który wynika ze słownika).
+    /// </summary>
+    public bool? WorksWithRobot { get; set; }
+
     /// <summary>Zarezerwowane na przyszłą rozbudowę: na razie tylko zdjęcie, bez uwag i bez wyboru.</summary>
     public FormItem InjectorParameters { get; set; } = new();
 
@@ -43,5 +49,6 @@ public class DocumentationForm
     /// <summary>Prawda, gdy nic nie wpisano. UI używa tego, żeby nie tworzyć pustych wpisów roboczych w bazie.</summary>
     public bool IsEmpty =>
         Injector.IsEmpty && Robot.IsEmpty && Mold.IsEmpty && InjectorParameters.IsEmpty
+        && WorksWithRobot is null
         && Grippers.All(g => g.IsEmpty) && Peripherals.All(p => p.IsEmpty);
 }

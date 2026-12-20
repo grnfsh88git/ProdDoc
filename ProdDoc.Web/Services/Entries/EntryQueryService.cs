@@ -63,11 +63,11 @@ public sealed class EntryQueryService : IEntryQueryService
                 {
                     d.Id,
                     d.CreatedAt,
-                    d.HasRobot,
                     Injector = d.Items.Where(i => i.Section == DocumentationSection.Injector)
                                       .Select(i => i.DisplayName).FirstOrDefault(),
                     Mold = d.Items.Where(i => i.Section == DocumentationSection.Mold)
                                   .Select(i => i.DisplayName).FirstOrDefault(),
+                    d.WorksWithRobot,
                     PhotoCount = d.Items.Count(i => i.PhotoFileName != null)
                 })
                 .ToListAsync(ct);
@@ -76,7 +76,7 @@ public sealed class EntryQueryService : IEntryQueryService
 
             var items = rows
                 .Select(r => new EntryListItem(
-                    r.Id, r.CreatedAt, r.HasRobot, r.Injector, r.Mold, r.PhotoCount,
+                    r.Id, r.CreatedAt, r.Injector, r.Mold, r.WorksWithRobot, r.PhotoCount,
                     thumbnails.GetValueOrDefault(r.Id) ?? (IReadOnlyList<string>)Array.Empty<string>()))
                 .ToList();
 
@@ -108,7 +108,7 @@ public sealed class EntryQueryService : IEntryQueryService
             var details = new EntryDetails(
                 doc.Id,
                 doc.CreatedAt,
-                doc.HasRobot,
+                doc.WorksWithRobot,
                 Injector: Single(items, DocumentationSection.Injector),
                 Robot: Single(items, DocumentationSection.Robot),
                 Mold: Single(items, DocumentationSection.Mold),
@@ -152,6 +152,8 @@ public sealed class EntryQueryService : IEntryQueryService
     /// <summary>
     /// Filtry łączymy przez AND. Wtryskarka i forma: "istnieje pozycja tej sekcji o tym kluczu".
     /// Zakres dat: "Do" obejmuje cały dzień (do północy następnego dnia, bez niej).
+    /// Praca z robotem: porównanie z NULL w SQL nigdy nie jest prawdziwe, więc filtr "z robotem" i "bez robota"
+    /// sam odrzuca stare wpisy bez danych. To zamierzone: nie wiemy, jak było, więc nie zgadujemy.
     /// </summary>
     private static IQueryable<Documentation> ApplyFilter(IQueryable<Documentation> query, EntryFilter filter)
     {
@@ -166,6 +168,9 @@ public sealed class EntryQueryService : IEntryQueryService
             var key = filter.MoldKey.Trim();
             query = query.Where(d => d.Items.Any(i => i.Section == DocumentationSection.Mold && i.SourceKey == key));
         }
+
+        if (filter.WorksWithRobot is { } worksWithRobot)
+            query = query.Where(d => d.WorksWithRobot == worksWithRobot);
 
         if (filter.From is { } dateFrom)
         {

@@ -6,7 +6,7 @@
 
 <PageTitle>Wpisy</PageTitle>
 
-@* Lista zapisanych wpisów: od najnowszych, z filtrami (wtryskarka, forma, daty) i stronicowaniem.
+@* Lista zapisanych wpisów: od najnowszych, z filtrami (wtryskarka, forma, praca z robotem, daty) i stronicowaniem.
    Karta wpisu prowadzi do /wpisy/{id}. Filtry pamięta EntryBrowserState (patrz komentarz w tej klasie). *@
 
 <MudContainer MaxWidth="MaxWidth.Small" Class="pa-3">
@@ -41,6 +41,18 @@
                                  MinCharacters="0" MaxItems="@MaxResults"
                                  Clearable="true" ResetValueOnEmptyText="true"
                                  Variant="Variant.Outlined" Disabled="@(_molds.Count == 0)" />
+
+                @* Praca z robotem: trzy wybory. "Wszystkie" to jedyny sposób, żeby zobaczyć stare wpisy bez danych.
+                   Wartości tekstowe zamiast bool?, bo "Wszystkie" (null) nie nadaje się na wartość pojedynczego radio. *@
+                <div>
+                    <MudText Typo="Typo.caption">Praca z robotem</MudText>
+                    <MudRadioGroup T="string" Value="@RobotFilterValue" ValueChanged="OnRobotFilterChanged">
+                        <MudRadio T="string" Value="@RobotAll" Color="Color.Primary">Wszystkie</MudRadio>
+                        <MudRadio T="string" Value="@RobotYes" Color="Color.Primary">Z robotem</MudRadio>
+                        <MudRadio T="string" Value="@RobotNo" Color="Color.Primary">Bez robota</MudRadio>
+                    </MudRadioGroup>
+                    <MudText Typo="Typo.caption">Wpisy sprzed tej opcji (brak danych) widać tylko przy „Wszystkie”.</MudText>
+                </div>
 
                 @* Pole daty typu "date": na Androidzie otwiera systemowy kalendarz. *@
                 <MudStack Row="true" Spacing="2">
@@ -95,10 +107,10 @@
             {
                 <a href="@($"/wpisy/{entry.Id}")" class="entry-link">
                     <MudPaper Class="pa-3 mb-3" Elevation="2">
-                        <MudText Typo="Typo.caption">Wpis nr @entry.Id · @entry.CreatedAt.ToString("dd.MM.yyyy HH:mm" , CultureInfo.InvariantCulture)</MudText>
+                        <MudText Typo="Typo.caption">Wpis nr @entry.Id · @entry.CreatedAt.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</MudText>
                         <MudText Typo="Typo.subtitle1"><b>@(entry.Injector ?? "—")</b></MudText>
                         <MudText Typo="Typo.body2">Forma: @(entry.Mold ?? "—")</MudText>
-                        <MudText Typo="Typo.body2">Praca z robotem: @(entry.HasRobot == true ? "Tak" : (entry.HasRobot == false ? "Nie" : "Brak danych"))</MudText>
+                        <MudText Typo="Typo.body2">Praca z robotem: @RobotChoiceText.For(entry.WorksWithRobot)</MudText>
 
                         @if (entry.PhotoCount > 0)
                         {
@@ -151,6 +163,18 @@
     // Numer ostatniego zapytania. Gdy użytkownik szybko zmienia filtry, wolniejsza, starsza odpowiedź
     // nie może nadpisać nowszej (porównujemy numer po powrocie z bazy).
     private int _ticket;
+
+    // Wartości przycisków filtra "praca z robotem" (patrz komentarz przy radio wyżej).
+    private const string RobotAll = "all";
+    private const string RobotYes = "yes";
+    private const string RobotNo = "no";
+
+    private string RobotFilterValue => State.WorksWithRobot switch
+    {
+        true => RobotYes,
+        false => RobotNo,
+        null => RobotAll
+    };
 
     private FilterOption? SelectedInjector => _injectors.FirstOrDefault(o => o.Key == State.InjectorKey);
     private FilterOption? SelectedMold => _molds.FirstOrDefault(o => o.Key == State.MoldKey);
@@ -206,6 +230,13 @@
     private Task OnMoldChanged(FilterOption? option) => ChangeFilterAsync(() => State.MoldKey = option?.Key);
     private Task OnFromChanged(DateTime? value) => ChangeFilterAsync(() => State.From = value);
     private Task OnToChanged(DateTime? value) => ChangeFilterAsync(() => State.To = value);
+
+    private Task OnRobotFilterChanged(string? value) => ChangeFilterAsync(() => State.WorksWithRobot = value switch
+    {
+        RobotYes => true,
+        RobotNo => false,
+        _ => null
+    });
 
     private Task ClearFiltersAsync() => ChangeFilterAsync(State.ClearFilters);
 

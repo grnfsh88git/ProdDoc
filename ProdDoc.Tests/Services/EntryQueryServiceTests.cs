@@ -36,10 +36,11 @@ public class EntryQueryServiceTests
             DateTime createdAt,
             string injectorKey = "3", string injectorName = "STK 900",
             string moldKey = "100403", string moldName = "Forma A",
+            bool? worksWithRobot = null,
             DocumentationStatus status = DocumentationStatus.Saved,
             params DocumentationItem[] extra)
         {
-            var doc = new Documentation { CreatedAt = createdAt, Status = status };
+            var doc = new Documentation { CreatedAt = createdAt, Status = status, WorksWithRobot = worksWithRobot };
             doc.Items.Add(Item(DocumentationSection.Injector, 0, injectorKey, injectorName));
             doc.Items.Add(Item(DocumentationSection.Mold, 0, moldKey, moldName));
             doc.Items.AddRange(extra);
@@ -161,6 +162,97 @@ public class EntryQueryServiceTests
         var result = await f.Service.SearchAsync(filter, 1, 20);
 
         Assert.Equal(new[] { inLast, inFirst }, result.Value!.Items.Select(i => i.Id));
+    }
+
+    // ---------- praca z robotem ----------
+
+    // Trzy wpisy: z robotem, bez robota i stary bez danych (NULL).
+    private static async Task<(int With, int Without, int NoData)> AddRobotTrioAsync(Fixture f) => (
+        await f.AddEntryAsync(new DateTime(2026, 12, 1), worksWithRobot: true),
+        await f.AddEntryAsync(new DateTime(2026, 12, 2), worksWithRobot: false),
+        await f.AddEntryAsync(new DateTime(2026, 12, 3), worksWithRobot: null));
+
+    [Fact]
+    public async Task Search_RobotFilterYes_ReturnsOnlyWithRobot()
+    {
+        var f = new Fixture();
+        var ids = await AddRobotTrioAsync(f);
+
+        var result = await f.Service.SearchAsync(new EntryFilter(WorksWithRobot: true), 1, 20);
+
+        Assert.Equal(ids.With, result.Value!.Items.Single().Id);
+    }
+
+    // "Bez robota" (false) nie może łapać starych wpisów z NULL: to dwie różne odpowiedzi.
+    [Fact]
+    public async Task Search_RobotFilterNo_ReturnsOnlyWithoutRobot_NotNoData()
+    {
+        var f = new Fixture();
+        var ids = await AddRobotTrioAsync(f);
+
+        var result = await f.Service.SearchAsync(new EntryFilter(WorksWithRobot: false), 1, 20);
+
+        Assert.Equal(ids.Without, result.Value!.Items.Single().Id);
+    }
+
+    [Fact]
+    public async Task Search_NoRobotFilter_ReturnsAllIncludingNoData()
+    {
+        var f = new Fixture();
+        var ids = await AddRobotTrioAsync(f);
+
+        var result = await f.Service.SearchAsync(NoFilter, 1, 20);
+
+        Assert.Equal(new[] { ids.NoData, ids.Without, ids.With }, result.Value!.Items.Select(i => i.Id));
+    }
+
+    [Fact]
+    public async Task Search_RobotFilterCombinesWithOtherFilters()
+    {
+        var f = new Fixture();
+        await f.AddEntryAsync(new DateTime(2026, 12, 1), injectorKey: "3", worksWithRobot: true);
+        var wanted = await f.AddEntryAsync(new DateTime(2026, 12, 2), injectorKey: "7", worksWithRobot: true);
+        await f.AddEntryAsync(new DateTime(2026, 12, 3), injectorKey: "7", worksWithRobot: false);
+
+        var result = await f.Service.SearchAsync(new EntryFilter(InjectorKey: "7", WorksWithRobot: true), 1, 20);
+
+        Assert.Equal(wanted, result.Value!.Items.Single().Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task Search_ListItem_CarriesRobotChoice(bool? choice)
+    {
+        var f = new Fixture();
+        await f.AddEntryAsync(new DateTime(2026, 12, 1), worksWithRobot: choice);
+
+        var item = (await f.Service.SearchAsync(NoFilter, 1, 20)).Value!.Items.Single();
+
+        Assert.Equal(choice, item.WorksWithRobot);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task Get_Details_CarriesRobotChoice(bool? choice)
+    {
+        var f = new Fixture();
+        var id = await f.AddEntryAsync(new DateTime(2026, 12, 1), worksWithRobot: choice);
+
+        var details = (await f.Service.GetAsync(id)).Value!;
+
+        Assert.Equal(choice, details.WorksWithRobot);
+    }
+
+    [Fact]
+    public void RobotChoiceText_DistinguishesWithoutRobotFromNoData()
+    {
+        Assert.Equal("Z robotem", RobotChoiceText.For(true));
+        Assert.Equal("Bez robota", RobotChoiceText.For(false));
+        Assert.Equal("brak danych", RobotChoiceText.For(null));
     }
 
     [Fact]

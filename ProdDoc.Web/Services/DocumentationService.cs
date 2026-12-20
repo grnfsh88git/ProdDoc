@@ -50,7 +50,7 @@ public sealed class DocumentationService : IDocumentationService
 
             return doc is null
                 ? ServiceResult<DocumentationForm>.Fail("Nie znaleziono wpisu roboczego.")
-                : ServiceResult<DocumentationForm>.Ok(DocumentationMapper.ToForm(doc.Items));
+                : ServiceResult<DocumentationForm>.Ok(DocumentationMapper.ToForm(doc));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -73,7 +73,13 @@ public sealed class DocumentationService : IDocumentationService
             Documentation doc;
             if (draftId is null)
             {
-                doc = new Documentation { CreatedAt = now, Status = targetStatus, Items = wanted };
+                doc = new Documentation
+                {
+                    CreatedAt = now,
+                    Status = targetStatus,
+                    WorksWithRobot = form.WorksWithRobot,
+                    Items = wanted
+                };
                 db.Documentations.Add(doc);
             }
             else
@@ -89,6 +95,7 @@ public sealed class DocumentationService : IDocumentationService
                 doc = existing;
                 SyncItems(db, doc, wanted);
                 doc.Status = targetStatus;
+                doc.WorksWithRobot = form.WorksWithRobot;   // nagłówek nie jest pozycją, więc SyncItems go nie obejmuje
                 // Data dodania = moment zapisu końcowego (a nie pierwszego autozapisu).
                 if (targetStatus == DocumentationStatus.Saved) doc.CreatedAt = now;
             }

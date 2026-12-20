@@ -34,12 +34,15 @@ public static class DocumentationMapper
         return items;
     }
 
-    /// <summary>Pozycje z bazy -> formularz (wczytanie wpisu roboczego).</summary>
-    public static DocumentationForm ToForm(IEnumerable<DocumentationItem> items)
+    /// <summary>
+    /// Wpis z bazy (nagłówek + pozycje) -> formularz (wczytanie wpisu roboczego).
+    /// Nagłówek niesie wybór "praca z robotem", który nie jest pozycją, więc bierzemy cały wpis.
+    /// </summary>
+    public static DocumentationForm ToForm(Documentation doc)
     {
-        var form = new DocumentationForm();
+        var form = new DocumentationForm { WorksWithRobot = doc.WorksWithRobot };
 
-        foreach (var item in items.OrderBy(i => i.SortOrder))
+        foreach (var item in doc.Items.OrderBy(i => i.SortOrder))
         {
             var formItem = new FormItem
             {

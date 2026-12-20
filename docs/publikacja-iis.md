@@ -57,6 +57,7 @@ Pierwsze: pula czyta aplikację. Drugie: pula zapisuje zdjęcia i logi (`M` = mo
 ## 6. Uprawnienia w SQL (po utworzeniu puli)
 
 W SSMS na JPC25 uruchom `sql/02_grant_apppool.sql`. Wcześniej `sql/01_create_proddoc.sql`, jeśli bazy `ProdDoc` jeszcze nie ma.
+Baza `ProdDoc` już istnieje, ale powstała przed polem "praca z robotem": uruchom `sql/03_add_works_with_robot.sql` (patrz krok 8, kolejność).
 
 ## 7. Zapora
 
@@ -75,6 +76,17 @@ dotnet publish ProdDoc.Web\ProdDoc.Web.csproj -c Release -o publish
 Skopiuj zawartość folderu `publish` na serwer do `C:\inetpub\ProdDoc`. Przy aktualizacji **najpierw zatrzymaj aplikację**,
 żeby pliki nie były zablokowane: wrzuć na serwer do `C:\inetpub\ProdDoc` pusty plik `app_offline.htm`, skopiuj pliki,
 a potem **usuń** `app_offline.htm`. Użytkownicy zobaczą w tym czasie stronę techniczną.
+
+**Aktualizacja z polem "praca z robotem" (skrypt `03`): kolejność ma znaczenie.** Nowy kod bez kolumny w bazie przestaje działać
+(`Invalid column name`), a stary kod po dodaniu ograniczenia nie zapisze wpisu (nie zna kolumny, więc zapis końcowy odpada na `CHECK`).
+Zrób to w jednym oknie, bez przerw:
+
+1. Wrzuć `app_offline.htm` do `C:\inetpub\ProdDoc`.
+2. W SSMS uruchom `sql/03_add_works_with_robot.sql` (skrypt można powtarzać; najpierw sprawdź go na instancji testowej).
+3. Skopiuj pliki z `publish`.
+4. Usuń `app_offline.htm`.
+
+Stare zapisane wpisy zostają z `NULL` i na liście pokazują "brak danych". Wpisy robocze sprzed zmiany wymuszą wybór przy zapisie końcowym.
 
 Publikacja nie nadpisuje `C:\ProdDoc\Zdjecia`, bo leży poza folderem aplikacji. Ustawienia produkcyjne edytujesz
 w `C:\inetpub\ProdDoc\appsettings.json` na serwerze (przy kolejnej publikacji plik zostanie nadpisany,

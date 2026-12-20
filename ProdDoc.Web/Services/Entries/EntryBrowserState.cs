@@ -14,17 +14,22 @@ public sealed class EntryBrowserState
     public string? MoldKey { get; set; }
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
+
+    /// <summary>null = wszystkie, true = tylko "z robotem", false = tylko "bez robota".</summary>
+    public bool? WorksWithRobot { get; set; }
+
     public int Page { get; set; } = 1;
     public bool FiltersOpen { get; set; }
 
-    public EntryFilter ToFilter() => new(InjectorKey, MoldKey, From, To);
+    public EntryFilter ToFilter() => new(InjectorKey, MoldKey, From, To, WorksWithRobot);
 
     /// <summary>Ile filtrów jest ustawionych (do napisu na przycisku "Filtry (2)").</summary>
     public int ActiveFilterCount =>
         (string.IsNullOrWhiteSpace(InjectorKey) ? 0 : 1)
         + (string.IsNullOrWhiteSpace(MoldKey) ? 0 : 1)
         + (From is null ? 0 : 1)
-        + (To is null ? 0 : 1);
+        + (To is null ? 0 : 1)
+        + (WorksWithRobot is null ? 0 : 1);
 
     public void ClearFilters()
     {
@@ -32,6 +37,7 @@ public sealed class EntryBrowserState
         MoldKey = null;
         From = null;
         To = null;
+        WorksWithRobot = null;
         Page = 1;
     }
 }

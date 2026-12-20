@@ -28,6 +28,7 @@ Cena: wymaga stałego połączenia z serwerem (zasięg Wi-Fi przy maszynach).
 1. Zainstaluj **Visual Studio 2026** (workload "ASP.NET and web development") i **.NET 10 SDK**.
 2. Rozpakuj paczkę (lub sklonuj repo) i otwórz plik `ProdDoc.slnx`.
 3. W SSMS uruchom `sql/01_create_proddoc.sql` na **instancji testowej**. Dopisz własne peryferia (`INSERT INTO dbo.Peripherals`).
+   Jeśli baza `ProdDoc` już istnieje (z wersji sprzed pola "praca z robotem"), uruchom zamiast tego `sql/03_add_works_with_robot.sql`.
 4. Sprawdź `ProdDoc.Web/appsettings.json`:
    - `ConnectionStrings` (serwer i nazwy baz `ProdDoc` i `raporty`),
    - `Photos:RootPath` (folder musi być zapisywalny dla Twojego konta; w testach lokalnych możesz dać np. `C:\\ProdDoc\\Zdjecia`).
@@ -55,7 +56,7 @@ dotnet run --project ProdDoc.Web
 | `ProdDoc.Web/Components` | Strony i komponenty Razor. Bez bezpośredniego dostępu do bazy |
 | `ProdDoc.Web/Extensions` | Rejestracja usług (`ServiceCollectionExtensions`), podgląd zdjęć |
 | `ProdDoc.Tests` | Testy automatyczne |
-| `sql/` | `01` tworzy bazę i tabele, `02` nadaje uprawnienia puli IIS |
+| `sql/` | `01` tworzy bazę i tabele, `02` nadaje uprawnienia puli IIS, `03` dodaje kolumnę "praca z robotem" do istniejącej bazy |
 | `scripts/` | Kopia zdjęć (`backup-photos.cmd`), raport osieroconych zdjęć (`find-orphan-photos.ps1`) |
 | `docs/` | `publikacja-iis.md` |
 
@@ -65,6 +66,10 @@ dotnet run --project ProdDoc.Web
 - Słowniki wtryskarek, form i chwytaków to **istniejące tabele** w bazie `raporty` (`lista_wtryskarek`, `FORMY`, `art`).
   Aplikacja tylko je czyta. Słowniki edytujesz ręcznie w SQL (INSERT/UPDATE), aplikacja nie ma ekranu administracyjnego.
 - W `DocumentationItems` zapisujemy klucz słownika i **kopię nazwy z chwili zapisu**, więc stare wpisy zachowują sens po zmianie słownika.
+- `Documentations.WorksWithRobot` (`bit NULL`): `1` = z robotem, `0` = bez robota, `NULL` = nie wybrano (szkic) albo **brak danych**
+  (wpis sprzed tej opcji). Kolumna celowo nie ma `DEFAULT`, bo domyślne "bez robota" byłoby fałszywą odpowiedzią.
+  Zapisany wpis musi mieć wybór (formularz i `CK_Documentations_RobotChoice`). Lista wpisów filtruje po tym polu,
+  a wpisy bez danych widać tylko przy filtrze "Wszystkie".
 - Kolumna z opisem formy w `FORMY` nazywa się `Nazwa   Opis formy` (3 spacje w środku). Mapowanie w `RaportyDbContext` musi się zgadzać co do znaku.
 
 ## Testy
@@ -91,6 +96,12 @@ Nie sprawdzają ograniczeń SQL (CHECK, indeksy) ani obrotu zdjęć według EXIF
 | 9 | Wybierz formę i zapisz | "Zapisano wpis nr X", czysty formularz |
 | 10 | Wyłącz Wi-Fi w trakcie pracy i włącz po minucie | Ponowne połączenie i powrót do tego samego stanu |
 | 11 | Zatrzymaj SQL na instancji testowej i odśwież | Komunikat z przyciskiem "Spróbuj ponownie", bez białego ekranu |
+| 12 | Nowy wpis: w karcie "2. Robot" zobacz "Praca z robotem" | Żaden przycisk nie jest zaznaczony |
+| 13 | "Zapisz wpis" bez wyboru | Komunikat pod przyciskami i na liście błędów; wpis się nie zapisuje |
+| 14 | Wybierz "Bez robota", odśwież stronę | "Wznowiono wpis roboczy", wybór na miejscu |
+| 15 | Wtryskarka bez robota w słowniku + "Z robotem" | Żółte ostrzeżenie, zapis nadal możliwy |
+| 16 | Lista wpisów: Filtry → Z robotem / Bez robota / Wszystkie | Lista zawęża się; licznik "Filtry (1)"; stare wpisy ("brak danych") tylko przy "Wszystkie" |
+| 17 | Wpis nr X (szczegóły) | Pod datą: "Praca z robotem: Z robotem / Bez robota / brak danych" |
 
 ## Publikacja
 
@@ -129,7 +140,7 @@ Parametry wtryskarki są zarezerwowane jako sekcja 6 (na razie tylko zdjęcie). 
 ## Znane ograniczenia (świadome)
 
 - Bez logowania i bez zapisu autora: każdy w sieci zakładowej, kto zna adres, może dodać wpis.
-- Brak podglądu i edycji zapisanych wpisów (osobny projekt). Zapisanego wpisu nie można zmienić z aplikacji.
+- Zapisane wpisy można przeglądać (`/wpisy`), ale nie edytować: zapisanego wpisu nie można zmienić z aplikacji.
 - Porzucone wpisy robocze (status 0) zostają w bazie i są sprzątane ręcznie w SQL.
 - Zdjęcia i ich kopia leżą na jednym dysku.
 - Wysyłanie dużych zdjęć przez Blazor Server bywa wolne na słabym Wi-Fi. Limit rozmiaru zmienia `Photos:MaxUploadBytes`.

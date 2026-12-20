@@ -93,6 +93,77 @@ public class DocumentationServiceTests
         Assert.Equal("nowa uwaga", doc.Items.Single(i => i.Section == DocumentationSection.Mold).Note);
     }
 
+    // ---------- praca z robotem (nagłówek wpisu) ----------
+
+    // Trzy stany muszą przejść zapis i wczytanie bez zamiany: "bez robota" (false) nie może wrócić jako
+    // "nie wybrano" (null) ani odwrotnie.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task SaveDraft_RobotChoice_SurvivesSaveAndLoad(bool? choice)
+    {
+        var f = new Fixture();
+        var form = TestForms.Valid();
+        form.WorksWithRobot = choice;
+
+        var id = (await f.Service.SaveDraftAsync(null, form)).Value;
+        var loaded = await f.Service.LoadDraftAsync(id);
+
+        Assert.Equal(choice, (await f.GetSingleDocAsync()).WorksWithRobot);
+        Assert.True(loaded.Success);
+        Assert.Equal(choice, loaded.Value!.WorksWithRobot);
+    }
+
+    [Fact]
+    public async Task SaveDraft_Resave_UpdatesRobotChoice()
+    {
+        var f = new Fixture();
+        var form = TestForms.Valid();
+        form.WorksWithRobot = null;
+        var id = (await f.Service.SaveDraftAsync(null, form)).Value;
+
+        form.WorksWithRobot = false;                       // użytkownik wybiera "bez robota"
+        await f.Service.SaveDraftAsync(id, form);
+        Assert.False((await f.GetSingleDocAsync()).WorksWithRobot);
+
+        form.WorksWithRobot = true;                        // i zmienia zdanie
+        await f.Service.SaveDraftAsync(id, form);
+        Assert.True((await f.GetSingleDocAsync()).WorksWithRobot);
+    }
+
+    [Fact]
+    public async Task SaveFinal_WithoutRobotChoice_ReturnsError_AndWritesNothing()
+    {
+        var f = new Fixture();
+        var form = TestForms.Valid();
+        form.WorksWithRobot = null;
+
+        var result = await f.Service.SaveFinalAsync(null, form);
+
+        Assert.False(result.Success);
+        Assert.Contains("robot", result.ErrorMessage);
+        await using var db = f.Factory.CreateDbContext();
+        Assert.Empty(await db.Documentations.ToListAsync());
+    }
+
+    [Fact]
+    public async Task SaveFinal_StoresRobotChoice_FromDraftToSaved()
+    {
+        var f = new Fixture();
+        var form = TestForms.Valid();
+        form.WorksWithRobot = null;
+        var id = (await f.Service.SaveDraftAsync(null, form)).Value;   // szkic bez wyboru jest dozwolony
+
+        form.WorksWithRobot = false;
+        var result = await f.Service.SaveFinalAsync(id, form);
+
+        Assert.True(result.Success);
+        var doc = await f.GetSingleDocAsync();
+        Assert.Equal(DocumentationStatus.Saved, doc.Status);
+        Assert.False(doc.WorksWithRobot);
+    }
+
     [Fact]
     public async Task SaveDraft_SkipsRowsWithoutSelection()
     {

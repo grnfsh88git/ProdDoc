@@ -29,15 +29,22 @@ GO
 
 /* ---------- Nagłówek wpisu dokumentacji ----------
    Status: 0 = roboczy (autozapis), 1 = zapisany.
-   CreatedAt = data i godzina dodania wpisu (czas serwera). Autora nie zapisujemy. */
+   CreatedAt = data i godzina dodania wpisu (czas serwera). Autora nie zapisujemy.
+   WorksWithRobot: 1 = z robotem, 0 = bez robota, NULL = nie wybrano.
+                   NULL jest TRZECIM stanem, nie zerem: w szkicu oznacza "jeszcze nie wybrano",
+                   w starych zapisanych wpisach (sprzed tej opcji) "brak danych".
+                   Dlatego kolumna nie ma DEFAULT (0): domyślne "bez robota" byłoby fałszywą odpowiedzią.
+                   Zapisany wpis (Status = 1) musi mieć wybór. Dla baz, które już istnieją: sql/03. */
 IF OBJECT_ID(N'dbo.Documentations', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Documentations
     (
-        Id        int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Documentations PRIMARY KEY,
-        CreatedAt datetime2(0)      NOT NULL CONSTRAINT DF_Documentations_CreatedAt DEFAULT (SYSDATETIME()),
-        Status    tinyint           NOT NULL CONSTRAINT DF_Documentations_Status DEFAULT (0),
-        CONSTRAINT CK_Documentations_Status CHECK (Status IN (0, 1))
+        Id             int IDENTITY(1,1) NOT NULL CONSTRAINT PK_Documentations PRIMARY KEY,
+        CreatedAt      datetime2(0)      NOT NULL CONSTRAINT DF_Documentations_CreatedAt DEFAULT (SYSDATETIME()),
+        Status         tinyint           NOT NULL CONSTRAINT DF_Documentations_Status DEFAULT (0),
+        WorksWithRobot bit               NULL,
+        CONSTRAINT CK_Documentations_Status CHECK (Status IN (0, 1)),
+        CONSTRAINT CK_Documentations_RobotChoice CHECK (Status = 0 OR WorksWithRobot IS NOT NULL)
     );
 END
 GO
