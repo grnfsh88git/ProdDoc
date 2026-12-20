@@ -1,0 +1,80 @@
+@typeparam T where T : class
+
+@* Lista z filtrowaniem po wpisaniu. Opakowuje MudAutocomplete i zna FormItem:
+   pokazuje wybraną pozycję według klucza zapisanego we wpisie. *@
+
+<MudAutocomplete T="T"
+                 Label="@Label"
+                 Placeholder="Wpisz, aby filtrować…"
+                 Value="@_selected"
+                 ValueChanged="OnValueChangedAsync"
+                 SearchFunc="SearchAsync"
+                 ToStringFunc="ToText"
+                 MinCharacters="0"
+                 MaxItems="@MaxResults"
+                 Clearable="true"
+                 ResetValueOnEmptyText="true"
+                 Variant="Variant.Outlined"
+                 Error="@(ErrorText is not null)"
+                 ErrorText="@ErrorText"
+                 Disabled="@(Items.Count == 0)" />
+
+@if (_staleLabel is not null)
+{
+    <MudText Typo="Typo.caption" Color="Color.Warning">
+        Zapisano: @_staleLabel. Tej pozycji nie ma już na liście, wybierz ponownie.
+    </MudText>
+}
+
+@code {
+    private const int MaxResults = 30;
+
+    [Parameter, EditorRequired] public IReadOnlyList<T> Items { get; set; } = Array.Empty<T>();
+    [Parameter, EditorRequired] public FormItem Item { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<T, string> KeyOf { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<T, string> LabelOf { get; set; } = default!;
+    [Parameter] public string Label { get; set; } = string.Empty;
+    [Parameter] public string? ErrorText { get; set; }
+
+    /// <summary>Wywoływane po wyborze (T) albo wyczyszczeniu (null).</summary>
+    [Parameter] public EventCallback<T?> Selected { get; set; }
+
+    private T? _selected;
+    private string? _staleLabel;
+
+    protected override void OnParametersSet()
+    {
+        // Wybór odtwarzamy z klucza zapisanego we wpisie (działa też po wznowieniu wpisu roboczego).
+        _selected = Item.Key is null ? null : Items.FirstOrDefault(o => KeyOf(o) == Item.Key);
+
+        // Pozycja zapisana we wpisie, której już nie ma na liście (ktoś ją usunął ze słownika w SQL).
+        _staleLabel = _selected is null && Item.HasSelection && Items.Count > 0 ? Item.Label : null;
+    }
+
+    private async Task OnValueChangedAsync(T? value)
+    {
+        _selected = value;
+        await Selected.InvokeAsync(value);
+    }
+
+    private string ToText(T? option) => option is null ? string.Empty : LabelOf(option);
+
+    /// <summary>Wiele słów = wszystkie muszą pasować, w dowolnej kolejności i wielkości liter.</summary>
+    private Task<IEnumerable<T>> SearchAsync(string? text, CancellationToken ct)
+    {
+        IEnumerable<T> found;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            found = Items.Take(MaxResults).ToList();
+        }
+        else
+        {
+            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            found = Items
+                .Where(o => { var label = LabelOf(o); return words.All(w => label.Contains(w, StringComparison.OrdinalIgnoreCase)); })
+                .Take(MaxResults)
+                .ToList();
+        }
+        return Task.FromResult(found);
+    }
+}

@@ -1,0 +1,43 @@
+@* Karta jednej pozycji wpisu w widoku PODGLĄDU (tylko odczyt): nazwa, uwagi, zdjęcie.
+   Odpowiednik ItemCard z formularza, ale bez edycji. Dotknięcie zdjęcia zgłasza OnPhotoClick,
+   a rodzic (EntryView) otwiera je na cały ekran. *@
+
+<MudPaper Class="pa-3 mb-3" Elevation="2">
+    <MudStack Spacing="2">
+        <MudText Typo="Typo.caption">@Title</MudText>
+
+        @if (!string.IsNullOrWhiteSpace(Item.Label))
+        {
+            <MudText Typo="Typo.subtitle1"><b>@Item.Label</b></MudText>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Item.Note))
+        {
+            @* pre-wrap: zachowuje enter-y wpisane w uwagach. *@
+            <MudText Typo="Typo.body1" Style="white-space: pre-wrap;">@Item.Note</MudText>
+        }
+
+        @if (Item.HasPhoto)
+        {
+            @if (Item.PhotoMissing)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">Zdjęcie jest przypisane do wpisu, ale nie ma go już na serwerze.</MudAlert>
+            }
+            else
+            {
+                <button type="button" class="photo-button" aria-label="Powiększ zdjęcie"
+                        @onclick="@(() => OnPhotoClick.InvokeAsync(Item.PhotoFileName!))">
+                    <img src="@PhotoOptions.UrlFor(Item.PhotoFileName!)" alt="@Title" loading="lazy" class="entry-photo" />
+                </button>
+            }
+        }
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public EntryItemView Item { get; set; } = default!;
+
+    /// <summary>Dotknięto zdjęcie. Argument to nazwa pliku (do PhotoOptions.UrlFor).</summary>
+    [Parameter] public EventCallback<string> OnPhotoClick { get; set; }
+}

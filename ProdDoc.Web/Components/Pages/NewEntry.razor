@@ -1,0 +1,485 @@
+@page "/"
+@implements IDisposable
+@using System.Globalization
+@inject IDictionaryService Dictionaries
+@inject IDocumentationService Documents
+@inject IFormPhotoService PhotoService
+@inject IJSRuntime Js
+@inject ILogger<NewEntry> Logger
+
+<PageTitle>Nowy wpis</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="pa-3">
+
+@if (!_ready)
+{
+    <MudProgressLinear Indeterminate="true" Class="my-4" />
+}
+else
+{
+    @if (_savedMessage is not null)
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-3" ShowCloseIcon="true"
+                  CloseIconClicked="@(() => _savedMessage = null)">@_savedMessage</MudAlert>
+    }
+
+    @if (_restoreError is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            Nie udało się wznowić wpisu roboczego: @_restoreError
+            <MudStack Row="true" Spacing="2" Class="mt-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="RetryRestoreAsync">Spróbuj ponownie</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="DiscardStoredDraftAsync">Odrzuć</MudButton>
+            </MudStack>
+        </MudAlert>
+    }
+
+    @if (_notice is not null)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-3" ShowCloseIcon="true"
+                  CloseIconClicked="@(() => _notice = null)">@_notice</MudAlert>
+    }
+
+    @if (_dictionaryErrors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">
+            @foreach (var message in _dictionaryErrors)
+            {
+                <div>@message</div>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Error" Class="mt-2" OnClick="LoadDictionariesAsync">Spróbuj ponownie</MudButton>
+        </MudAlert>
+    }
+
+    @if (_autosaveInfo is not null)
+    {
+        <MudText Typo="Typo.caption" Class="mb-2" Color="@(_autosaveFailed ? Color.Error : Color.Default)">@_autosaveInfo</MudText>
+    }
+
+    @* 1. Wtryskarka *@
+    <ItemCard Title="1. Wtryskarka" Item="_form.Injector" DisabledHint="Najpierw wybierz wtryskarkę."
+              OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync">
+        <LookupField T="InjectorOption" Label="Wtryskarka" Items="_injectors" Item="_form.Injector"
+                     KeyOf="@(o => o.Id.ToString(CultureInfo.InvariantCulture))" LabelOf="@(o => o.Label)"
+                     ErrorText="@Err("Injector")"
+                     Selected="@((InjectorOption? o) => OnInjectorSelected(o))" />
+    </ItemCard>
+
+    @* 2. Robot: wynika z wtryskarki, nie wybieramy go ręcznie *@
+    <ItemCard Title="2. Robot" Item="_form.Robot" DisabledHint="Robot ustawi się po wybraniu wtryskarki z robotem."
+              OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync">
+        <MudText Typo="Typo.body1">@RobotText</MudText>
+    </ItemCard>
+
+    @* 3. Forma *@
+    <ItemCard Title="3. Forma" Item="_form.Mold" DisabledHint="Najpierw wybierz formę."
+              OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync">
+        <LookupField T="MoldOption" Label="Forma (numer lub nazwa)" Items="_molds" Item="_form.Mold"
+                     KeyOf="@(o => o.Number)" LabelOf="@(o => o.Label)"
+                     ErrorText="@Err("Mold")"
+                     Selected="@((MoldOption? o) => OnMoldSelected(o))" />
+    </ItemCard>
+
+    @* 4. Chwytaki (wiele) *@
+    <MudText Typo="Typo.h6" Class="mt-4 mb-2">4. Chwytaki</MudText>
+    @for (var i = 0; i < _form.Grippers.Count; i++)
+    {
+        var index = i;
+        var row = _form.Grippers[index];
+        <ItemCard @key="row.ClientId" Title="@($"Chwytak {index + 1}")" Item="row" DisabledHint="Najpierw wybierz chwytak."
+                  OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync"
+                  OnRemove="@(() => RemoveRowAsync(_form.Grippers, row))">
+            <LookupField T="GripperOption" Label="Chwytak" Items="_grippers" Item="row"
+                         KeyOf="@(o => o.Id.ToString(CultureInfo.InvariantCulture))" LabelOf="@(o => o.Name)"
+                         ErrorText="@Err($"Grippers[{index}]")"
+                         Selected="@((GripperOption? o) => OnRowSelected(row, o?.Id.ToString(CultureInfo.InvariantCulture), o?.Name))" />
+        </ItemCard>
+    }
+    <MudButton Variant="Variant.Outlined" FullWidth="true" Size="Size.Large" Class="mb-4"
+               StartIcon="@Icons.Material.Filled.Add"
+               Disabled="@(_form.Grippers.Count >= DocumentationFormValidator.MaxItemsPerList)"
+               OnClick="@(() => AddRow(_form.Grippers))">Dodaj chwytak</MudButton>
+
+    @* 5. Peryferia (wiele) *@
+    <MudText Typo="Typo.h6" Class="mb-2">5. Peryferia</MudText>
+    @for (var i = 0; i < _form.Peripherals.Count; i++)
+    {
+        var index = i;
+        var row = _form.Peripherals[index];
+        <ItemCard @key="row.ClientId" Title="@($"Peryferia {index + 1}")" Item="row" DisabledHint="Najpierw wybierz peryferia."
+                  OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync"
+                  OnRemove="@(() => RemoveRowAsync(_form.Peripherals, row))">
+            <LookupField T="PeripheralOption" Label="Peryferia" Items="_peripherals" Item="row"
+                         KeyOf="@(o => o.Id.ToString(CultureInfo.InvariantCulture))" LabelOf="@(o => o.Name)"
+                         ErrorText="@Err($"Peripherals[{index}]")"
+                         Selected="@((PeripheralOption? o) => OnRowSelected(row, o?.Id.ToString(CultureInfo.InvariantCulture), o?.Name))" />
+        </ItemCard>
+    }
+    <MudButton Variant="Variant.Outlined" FullWidth="true" Size="Size.Large" Class="mb-4"
+               StartIcon="@Icons.Material.Filled.Add"
+               Disabled="@(_form.Peripherals.Count >= DocumentationFormValidator.MaxItemsPerList)"
+               OnClick="@(() => AddRow(_form.Peripherals))">Dodaj peryferia</MudButton>
+
+    @* 6. Parametry wtryskarki: zarezerwowane, na razie tylko zdjęcie *@
+    <ItemCard Title="6. Parametry wtryskarki" Item="_form.InjectorParameters" ShowNote="false" RequireSelection="false"
+              OnPhotoChanged="OnPhotoChangedAsync">
+        <MudText Typo="Typo.caption">Na razie tylko zdjęcie (np. ekranu z parametrami).</MudText>
+    </ItemCard>
+
+    @* Zapis *@
+    @if (_errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            Uzupełnij przed zapisem:
+            <ul class="my-1">
+                @foreach (var message in _errors.Values.Distinct())
+                {
+                    <li>@message</li>
+                }
+            </ul>
+        </MudAlert>
+    }
+
+    @if (_saveError is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">@_saveError</MudAlert>
+    }
+
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+               StartIcon="@Icons.Material.Filled.Save" Disabled="@_saving" OnClick="SaveFinalAsync">
+        Zapisz wpis
+    </MudButton>
+
+    @if (_confirmReset)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mt-3">
+            Porzucić ten wpis roboczy i zacząć od nowa? Wpis zostanie w bazie, ale ten telefon już do niego nie wróci.
+            <MudStack Row="true" Spacing="2" Class="mt-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="ResetAsync">Tak, od nowa</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="@(() => _confirmReset = false)">Anuluj</MudButton>
+            </MudStack>
+        </MudAlert>
+    }
+    else if (_draftId is not null || !_form.IsEmpty)
+    {
+        <MudButton Variant="Variant.Text" FullWidth="true" Class="mt-2" OnClick="@(() => _confirmReset = true)">Zacznij od nowa</MudButton>
+    }
+}
+
+</MudContainer>
+
+@code {
+    private const string DraftStorageKey = "proddoc.draftId";
+    private static readonly TimeSpan AutosaveDelay = TimeSpan.FromSeconds(2);
+
+    private DocumentationForm _form = new();
+    private int? _draftId;
+
+    // Słowniki do list rozwijanych.
+    private IReadOnlyList<InjectorOption> _injectors = [];
+    private IReadOnlyList<MoldOption> _molds = [];
+    private IReadOnlyList<GripperOption> _grippers = [];
+    private IReadOnlyList<PeripheralOption> _peripherals = [];
+    private readonly List<string> _dictionaryErrors = new();
+
+    // Stan strony.
+    private bool _ready;
+    private bool _saving;
+    private bool _submitted;       // po pierwszej próbie zapisu walidujemy na bieżąco
+    private bool _confirmReset;
+    private Dictionary<string, string> _errors = new();
+    private string? _saveError;
+    private string? _savedMessage;
+    private string? _notice;
+    private string? _restoreError;
+    private string? _autosaveInfo;
+    private bool _autosaveFailed;
+
+    // Autozapis: opóźnienie (debounce) + blokada, żeby zapisy szły pojedynczo.
+    private CancellationTokenSource? _debounce;
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
+
+    private string RobotText =>
+        _form.Robot.HasSelection ? _form.Robot.Label!
+        : _form.Injector.HasSelection ? "Ta wtryskarka nie ma robota."
+        : "Robot ustawi się po wybraniu wtryskarki.";
+
+    private string? Err(string field) => _errors.GetValueOrDefault(field);
+
+    // ---------- start ----------
+
+    protected override Task OnInitializedAsync() => LoadDictionariesAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // JS (localStorage) jest dostępny dopiero po pierwszym renderze.
+        if (!firstRender) return;
+        await RestoreDraftAsync();
+        _ready = true;
+        StateHasChanged();
+    }
+
+    private async Task LoadDictionariesAsync()
+    {
+        _dictionaryErrors.Clear();
+
+        // Cztery niezależne zapytania naraz (każde ma własny kontekst bazy).
+        var injectors = Dictionaries.GetInjectorsAsync();
+        var molds = Dictionaries.GetMoldsAsync();
+        var grippers = Dictionaries.GetGrippersAsync();
+        var peripherals = Dictionaries.GetPeripheralsAsync();
+        await Task.WhenAll(injectors, molds, grippers, peripherals);
+
+        Take(await injectors, v => _injectors = v);
+        Take(await molds, v => _molds = v);
+        Take(await grippers, v => _grippers = v);
+        Take(await peripherals, v => _peripherals = v);
+
+        void Take<TItem>(ServiceResult<IReadOnlyList<TItem>> result, Action<IReadOnlyList<TItem>> assign)
+        {
+            if (result.Success) assign(result.Value!);
+            else _dictionaryErrors.Add(result.ErrorMessage!);
+        }
+    }
+
+    // ---------- wpis roboczy: wznowienie ----------
+
+    private async Task RestoreDraftAsync()
+    {
+        _restoreError = null;
+
+        string? stored;
+        try { stored = await Js.InvokeAsync<string?>("localStorage.getItem", DraftStorageKey); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException) { return; }
+
+        if (!int.TryParse(stored, out var id)) return;
+
+        var result = await Documents.LoadDraftAsync(id);
+        if (!result.Success)
+        {
+            // Nie kasujemy zapamiętanego ID: przyczyną może być chwilowa awaria bazy.
+            _restoreError = result.ErrorMessage;
+            return;
+        }
+
+        _form = result.Value!;
+        _draftId = id;
+
+        var missingPhotos = PhotoService.ClearMissingPhotos(_form);
+        _notice = missingPhotos > 0
+            ? $"Wznowiono wpis roboczy. {missingPhotos} zdjęć z tego wpisu nie ma już na serwerze, dodaj je ponownie."
+            : "Wznowiono wpis roboczy.";
+    }
+
+    private async Task RetryRestoreAsync()
+    {
+        await RestoreDraftAsync();
+    }
+
+    private async Task DiscardStoredDraftAsync()
+    {
+        await ClearStoredDraftIdAsync();
+        _restoreError = null;
+    }
+
+    private async Task StoreDraftIdAsync(int id)
+    {
+        try { await Js.InvokeVoidAsync("localStorage.setItem", DraftStorageKey, id.ToString(CultureInfo.InvariantCulture)); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException) { /* bez pamięci telefonu wpis roboczy działa, tylko nie wznowi się sam */ }
+    }
+
+    private async Task ClearStoredDraftIdAsync()
+    {
+        try { await Js.InvokeVoidAsync("localStorage.removeItem", DraftStorageKey); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException) { }
+    }
+
+    // ---------- wybory i zmiany w formularzu ----------
+
+    private void OnInjectorSelected(InjectorOption? option)
+    {
+        // Robot wynika z wtryskarki: przy zmianie wtryskarki plik zdjęcia starego robota jest niepotrzebny.
+        var newKey = option?.Id.ToString(CultureInfo.InvariantCulture);
+        if (newKey != _form.Injector.Key) PhotoService.Remove(_form.Robot);
+
+        _form.SetInjector(option);
+        NotifyChanged();
+    }
+
+    private void OnMoldSelected(MoldOption? option)
+    {
+        _form.SetMold(option);
+        NotifyChanged();
+    }
+
+    private void OnRowSelected(FormItem row, string? key, string? label)
+    {
+        row.Select(key, label);
+        NotifyChanged();
+    }
+
+    private void AddRow(List<FormItem> list)
+    {
+        list.Add(new FormItem());
+        NotifyChanged();
+    }
+
+    private async Task RemoveRowAsync(List<FormItem> list, FormItem row)
+    {
+        PhotoService.Remove(row);     // plik kasowany od razu (ustalenie z sekcji zdjęć)
+        list.Remove(row);
+        NotifyChanged();
+        await SaveNowAsync();         // zapis od razu, żeby wpis roboczy nie wskazywał skasowanego pliku
+    }
+
+    /// <summary>Zmiana pola: odśwież walidację (jeśli już próbowano zapisać) i zaplanuj autozapis.</summary>
+    private void NotifyChanged()
+    {
+        _saveError = null;
+        _savedMessage = null;
+        if (_submitted) Validate();
+        ScheduleAutosave();
+    }
+
+    private Task OnPhotoChangedAsync() => SaveNowAsync();
+
+    private void Validate()
+    {
+        _errors = DocumentationFormValidator.Validate(_form)
+            .GroupBy(e => e.Field)
+            .ToDictionary(g => g.Key, g => g.First().Message);
+    }
+
+    // ---------- autozapis ----------
+
+    private void ScheduleAutosave()
+    {
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        _debounce = new CancellationTokenSource();
+        _ = AutosaveAfterDelayAsync(_debounce.Token);
+    }
+
+    private async Task AutosaveAfterDelayAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(AutosaveDelay, token);
+            await InvokeAsync(async () =>
+            {
+                await SaveDraftAsync();
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException) { /* kolejna zmiana wstrzymała zapis: tak ma być */ }
+        catch (ObjectDisposedException) { /* strona już zamknięta */ }
+        catch (Exception ex) { Logger.LogError(ex, "Nieoczekiwany błąd autozapisu"); }
+    }
+
+    /// <summary>Zapis wpisu roboczego bez czekania (po zdjęciu, po usunięciu wiersza).</summary>
+    private async Task SaveNowAsync()
+    {
+        _debounce?.Cancel();
+        await SaveDraftAsync();
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        // Pusty formularz bez wpisu roboczego: nie tworzymy pustych wpisów w bazie.
+        if (_form.IsEmpty && _draftId is null) return;
+
+        await _saveLock.WaitAsync();
+        try
+        {
+            var result = await Documents.SaveDraftAsync(_draftId, _form);
+            if (result.Success)
+            {
+                if (_draftId != result.Value)
+                {
+                    _draftId = result.Value;
+                    await StoreDraftIdAsync(result.Value);
+                }
+                _autosaveInfo = $"Zapisano roboczo {DateTime.Now:HH:mm:ss}";
+                _autosaveFailed = false;
+            }
+            else
+            {
+                _autosaveInfo = $"Autozapis nie powiódł się: {result.ErrorMessage}";
+                _autosaveFailed = true;
+            }
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
+    }
+
+    // ---------- zapis końcowy i reset ----------
+
+    private async Task SaveFinalAsync()
+    {
+        _submitted = true;
+        Validate();
+        if (_errors.Count > 0) return;
+
+        _debounce?.Cancel();
+        _saveError = null;
+        _saving = true;
+        await _saveLock.WaitAsync();   // jeśli właśnie trwa autozapis, czekamy aż skończy
+        try
+        {
+            var result = await Documents.SaveFinalAsync(_draftId, _form);
+            if (!result.Success)
+            {
+                _saveError = result.ErrorMessage;
+                return;
+            }
+
+            var id = result.Value;
+            await ClearStoredDraftIdAsync();
+            ResetState();
+            _savedMessage = $"Zapisano wpis nr {id}.";
+            await ScrollToTopAsync();
+        }
+        finally
+        {
+            _saving = false;
+            _saveLock.Release();
+        }
+    }
+
+    private async Task ResetAsync()
+    {
+        _debounce?.Cancel();
+        await ClearStoredDraftIdAsync();
+        ResetState();
+        await ScrollToTopAsync();
+    }
+
+    private void ResetState()
+    {
+        _form = new DocumentationForm();
+        _draftId = null;
+        _errors = new();
+        _submitted = false;
+        _confirmReset = false;
+        _saveError = null;
+        _savedMessage = null;
+        _notice = null;
+        _autosaveInfo = null;
+        _autosaveFailed = false;
+    }
+
+    private async Task ScrollToTopAsync()
+    {
+        try { await Js.InvokeVoidAsync("window.scrollTo", 0, 0); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException) { }
+    }
+
+    public void Dispose()
+    {
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        _saveLock.Dispose();
+    }
+}

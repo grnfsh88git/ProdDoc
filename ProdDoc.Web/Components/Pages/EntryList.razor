@@ -1,0 +1,246 @@
+@page "/wpisy"
+@using System.Globalization
+@inject IEntryQueryService Query
+@inject EntryBrowserState State
+@inject EntryBrowserOptions BrowserOptions
+
+<PageTitle>Wpisy</PageTitle>
+
+@* Lista zapisanych wpisów: od najnowszych, z filtrami (wtryskarka, forma, daty) i stronicowaniem.
+   Karta wpisu prowadzi do /wpisy/{id}. Filtry pamięta EntryBrowserState (patrz komentarz w tej klasie). *@
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="pa-3">
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-2">
+        <MudText Typo="Typo.h6">Zapisane wpisy</MudText>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FilterList"
+                   OnClick="ToggleFilters">
+            @(State.ActiveFilterCount > 0 ? $"Filtry ({State.ActiveFilterCount})" : "Filtry")
+        </MudButton>
+    </MudStack>
+
+    <MudCollapse Expanded="@State.FiltersOpen">
+        <MudPaper Class="pa-3 mb-3" Elevation="2">
+            <MudStack Spacing="2">
+
+                @if (_optionsError is not null)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true">@_optionsError</MudAlert>
+                }
+
+                <MudAutocomplete T="FilterOption" Label="Wtryskarka" Placeholder="Wpisz, aby filtrować…"
+                                 Value="@SelectedInjector" ValueChanged="OnInjectorChanged"
+                                 SearchFunc="SearchInjectors" ToStringFunc="OptionText"
+                                 MinCharacters="0" MaxItems="@MaxResults"
+                                 Clearable="true" ResetValueOnEmptyText="true"
+                                 Variant="Variant.Outlined" Disabled="@(_injectors.Count == 0)" />
+
+                <MudAutocomplete T="FilterOption" Label="Forma (numer lub nazwa)" Placeholder="Wpisz, aby filtrować…"
+                                 Value="@SelectedMold" ValueChanged="OnMoldChanged"
+                                 SearchFunc="SearchMolds" ToStringFunc="OptionText"
+                                 MinCharacters="0" MaxItems="@MaxResults"
+                                 Clearable="true" ResetValueOnEmptyText="true"
+                                 Variant="Variant.Outlined" Disabled="@(_molds.Count == 0)" />
+
+                @* Pole daty typu "date": na Androidzie otwiera systemowy kalendarz. *@
+                <MudStack Row="true" Spacing="2">
+                    <MudTextField T="DateTime?" Label="Od" InputType="InputType.Date" Format="yyyy-MM-dd"
+                                  Variant="Variant.Outlined" ShrinkLabel="true"
+                                  Value="@State.From" ValueChanged="OnFromChanged" />
+                    <MudTextField T="DateTime?" Label="Do" InputType="InputType.Date" Format="yyyy-MM-dd"
+                                  Variant="Variant.Outlined" ShrinkLabel="true"
+                                  Value="@State.To" ValueChanged="OnToChanged" />
+                </MudStack>
+
+                @if (State.From is { } dateFrom && State.To is { } dateTo && dateFrom.Date > dateTo.Date)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">Data „Od” jest późniejsza niż „Do”. Lista będzie pusta.</MudAlert>
+                }
+
+                <MudButton Variant="Variant.Text" Disabled="@(State.ActiveFilterCount == 0)"
+                           OnClick="ClearFiltersAsync">Wyczyść filtry</MudButton>
+            </MudStack>
+        </MudPaper>
+    </MudCollapse>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">
+            @_error
+            <MudButton Variant="Variant.Filled" Color="Color.Error" Class="mt-2" OnClick="LoadAsync">Spróbuj ponownie</MudButton>
+        </MudAlert>
+    }
+    else if (_result is null)
+    {
+        <MudProgressLinear Indeterminate="true" Class="my-4" />
+    }
+    else
+    {
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mb-2" />
+        }
+
+        @if (_result.Total == 0)
+        {
+            <MudAlert Severity="Severity.Info">
+                @(State.ActiveFilterCount > 0 ? "Żaden wpis nie pasuje do filtrów." : "Nie ma jeszcze zapisanych wpisów.")
+            </MudAlert>
+        }
+        else
+        {
+            <MudText Typo="Typo.caption" Class="mb-2">Wpisów: @_result.Total</MudText>
+
+            @foreach (var entry in _result.Items)
+            {
+                <a href="@($"/wpisy/{entry.Id}")" class="entry-link">
+                    <MudPaper Class="pa-3 mb-3" Elevation="2">
+                        <MudText Typo="Typo.caption">Wpis nr @entry.Id · @entry.CreatedAt.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</MudText>
+                        <MudText Typo="Typo.subtitle1"><b>@(entry.Injector ?? "—")</b></MudText>
+                        <MudText Typo="Typo.body2">Forma: @(entry.Mold ?? "—")</MudText>
+
+                        @if (entry.PhotoCount > 0)
+                        {
+                            <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Class="mt-2">
+                                <MudIcon Icon="@Icons.Material.Filled.PhotoCamera" Size="Size.Small" />
+                                <MudText Typo="Typo.body2">@entry.PhotoCount</MudText>
+                            </MudStack>
+
+                            @* Miniaturki: gdy ThumbnailsPerEntry = 0, lista nie ma nazw plików i widać tylko liczbę. *@
+                            @if (entry.ThumbnailFileNames.Count > 0)
+                            {
+                                <div class="entry-thumbs">
+                                    @foreach (var fileName in entry.ThumbnailFileNames)
+                                    {
+                                        <img src="@PhotoOptions.UrlFor(fileName)" alt="" loading="lazy" class="entry-thumb" />
+                                    }
+                                </div>
+                            }
+                        }
+                    </MudPaper>
+                </a>
+            }
+
+            @if (_result.TotalPages > 1)
+            {
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+                    <MudButton Variant="Variant.Outlined" Disabled="@(_result.Page <= 1 || _loading)"
+                               StartIcon="@Icons.Material.Filled.ChevronLeft" OnClick="@(() => GoToPageAsync(_result.Page - 1))">Nowsze</MudButton>
+                    <MudText Typo="Typo.body2">Strona @_result.Page z @_result.TotalPages</MudText>
+                    <MudButton Variant="Variant.Outlined" Disabled="@(_result.Page >= _result.TotalPages || _loading)"
+                               EndIcon="@Icons.Material.Filled.ChevronRight" OnClick="@(() => GoToPageAsync(_result.Page + 1))">Starsze</MudButton>
+                </MudStack>
+            }
+        }
+    }
+
+</MudContainer>
+
+@code {
+    private const int MaxResults = 30;
+
+    private IReadOnlyList<FilterOption> _injectors = [];
+    private IReadOnlyList<FilterOption> _molds = [];
+    private string? _optionsError;
+
+    private PagedResult<EntryListItem>? _result;
+    private string? _error;
+    private bool _loading;
+
+    // Numer ostatniego zapytania. Gdy użytkownik szybko zmienia filtry, wolniejsza, starsza odpowiedź
+    // nie może nadpisać nowszej (porównujemy numer po powrocie z bazy).
+    private int _ticket;
+
+    private FilterOption? SelectedInjector => _injectors.FirstOrDefault(o => o.Key == State.InjectorKey);
+    private FilterOption? SelectedMold => _molds.FirstOrDefault(o => o.Key == State.MoldKey);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Opcje filtrów i pierwsza strona wyników ładują się równolegle.
+        await Task.WhenAll(LoadOptionsAsync(), LoadAsync());
+    }
+
+    private async Task LoadOptionsAsync()
+    {
+        var result = await Query.GetFilterOptionsAsync();
+        if (result.Success)
+        {
+            _injectors = result.Value!.Injectors;
+            _molds = result.Value.Molds;
+            _optionsError = null;
+        }
+        else
+        {
+            // Lista nadal działa, tylko bez rozwijanych list (daty zostają).
+            _optionsError = result.ErrorMessage;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = ++_ticket;
+        _loading = true;
+        _error = null;
+
+        var result = await Query.SearchAsync(State.ToFilter(), State.Page, BrowserOptions.PageSize);
+        if (ticket != _ticket) return;   // w międzyczasie poszło nowsze zapytanie
+
+        _loading = false;
+        if (result.Success)
+        {
+            _result = result.Value;
+            State.Page = result.Value!.Page;   // serwis mógł przyciąć numer strony do ostatniej
+        }
+        else
+        {
+            _error = result.ErrorMessage;
+        }
+    }
+
+    // ---------- filtry ----------
+
+    private void ToggleFilters() => State.FiltersOpen = !State.FiltersOpen;
+
+    private Task OnInjectorChanged(FilterOption? option) => ChangeFilterAsync(() => State.InjectorKey = option?.Key);
+    private Task OnMoldChanged(FilterOption? option) => ChangeFilterAsync(() => State.MoldKey = option?.Key);
+    private Task OnFromChanged(DateTime? value) => ChangeFilterAsync(() => State.From = value);
+    private Task OnToChanged(DateTime? value) => ChangeFilterAsync(() => State.To = value);
+
+    private Task ClearFiltersAsync() => ChangeFilterAsync(State.ClearFilters);
+
+    /// <summary>Każda zmiana filtra wraca na pierwszą stronę i odświeża listę.</summary>
+    private Task ChangeFilterAsync(Action apply)
+    {
+        apply();
+        State.Page = 1;
+        return LoadAsync();
+    }
+
+    private Task GoToPageAsync(int page)
+    {
+        State.Page = page;
+        return LoadAsync();
+    }
+
+    // ---------- wyszukiwanie w listach filtrów ----------
+
+    private Task<IEnumerable<FilterOption>> SearchInjectors(string? text, CancellationToken ct)
+        => Task.FromResult(Match(_injectors, text));
+
+    private Task<IEnumerable<FilterOption>> SearchMolds(string? text, CancellationToken ct)
+        => Task.FromResult(Match(_molds, text));
+
+    private static string OptionText(FilterOption? option) => option?.Label ?? string.Empty;
+
+    /// <summary>Jak w LookupField: wiele słów = wszystkie muszą pasować, w dowolnej kolejności i wielkości liter.</summary>
+    private static IEnumerable<FilterOption> Match(IReadOnlyList<FilterOption> items, string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return items.Take(MaxResults).ToList();
+
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return items
+            .Where(o => words.All(w => o.Label.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .Take(MaxResults)
+            .ToList();
+    }
+}

@@ -1,0 +1,60 @@
+@* Karta jednej pozycji formularza: [wybór ze słownika] + uwagi + zdjęcie.
+   Wybór wstawiasz jako ChildContent. Do czasu wyboru uwagi i zdjęcie są wyszarzone. *@
+
+<MudPaper Class="pa-3 mb-3" Elevation="2">
+    <MudStack Spacing="2">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+            <MudText Typo="Typo.subtitle1"><b>@Title</b></MudText>
+            @if (OnRemove.HasDelegate)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" aria-label="Usuń wiersz"
+                               OnClick="@(() => OnRemove.InvokeAsync())" />
+            }
+        </MudStack>
+
+        @ChildContent
+
+        @if (!Enabled)
+        {
+            <MudText Typo="Typo.caption">@DisabledHint</MudText>
+        }
+
+        @if (ShowNote)
+        {
+            <MudTextField T="string" Label="Uwagi" Variant="Variant.Outlined" Lines="3"
+                          MaxLength="@DocumentationFormValidator.MaxNoteLength"
+                          Immediate="true" DebounceInterval="600"
+                          Disabled="@(!Enabled)"
+                          @bind-Value="Item.Note" @bind-Value:after="NoteChangedAsync" />
+        }
+
+        <PhotoPicker Item="Item" Disabled="@(!Enabled)" OnChanged="OnPhotoChanged" />
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public FormItem Item { get; set; } = default!;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Parametry wtryskarki: bez uwag (tylko zdjęcie).</summary>
+    [Parameter] public bool ShowNote { get; set; } = true;
+
+    /// <summary>False = uwagi i zdjęcie dostępne zawsze (parametry wtryskarki).</summary>
+    [Parameter] public bool RequireSelection { get; set; } = true;
+
+    [Parameter] public string DisabledHint { get; set; } = "Najpierw dokonaj wyboru powyżej.";
+
+    /// <summary>Zmieniono uwagę (rodzic uruchamia autozapis z opóźnieniem).</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>Zmieniono zdjęcie (rodzic zapisuje wpis roboczy od razu).</summary>
+    [Parameter] public EventCallback OnPhotoChanged { get; set; }
+
+    /// <summary>Jeśli podane, pokazuje przycisk kosza (wiersze list chwytaków i peryferiów).</summary>
+    [Parameter] public EventCallback OnRemove { get; set; }
+
+    private bool Enabled => !RequireSelection || Item.HasSelection;
+
+    private Task NoteChangedAsync() => OnChanged.InvokeAsync();
+}

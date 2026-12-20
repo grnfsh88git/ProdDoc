@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!--
+    Wersje z gwiazdką (np. 9.*) = najnowsza stabilna z danej linii głównej przy pierwszym restore.
+    Po pierwszym udanym buildzie możesz je przypiąć do konkretnych numerów (NuGet pokaże, jakie wybrał),
+    żeby kolejne buildy były powtarzalne.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.1" />
+    <PackageReference Include="MudBlazor" Version="9.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.*" />
+    <PackageReference Include="SkiaSharp" Version="3.*" />
+    <PackageReference Include="Serilog.AspNetCore" Version="*" />
+  </ItemGroup>
+
+</Project>

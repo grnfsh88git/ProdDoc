@@ -1,0 +1,103 @@
+@inject IFormPhotoService PhotoService
+@inject ILogger<PhotoPicker> Logger
+
+@* Zdjęcie przy jednej pozycji. "Dodaj zdjęcie" od razu uruchamia aparat (capture="environment"),
+   "Z pamięci" otwiera wybór pliku. Przycisk jest etykietą (label) powiązaną z ukrytym polem pliku. *@
+
+<MudStack Spacing="2">
+    @if (Item.HasPhoto)
+    {
+        <img src="@PhotoOptions.UrlFor(Item.PhotoFileName!)" alt="Zdjęcie" class="photo-preview" />
+    }
+
+    @if (_busy)
+    {
+        <MudProgressLinear Indeterminate="true" />
+        <MudText Typo="Typo.caption">Wysyłanie zdjęcia…</MudText>
+    }
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" ShowCloseIcon="true" CloseIconClicked="@(() => _error = null)">@_error</MudAlert>
+    }
+
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+        <MudButton HtmlTag="label" for="@CameraId" Variant="Variant.Outlined" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.PhotoCamera" Size="Size.Large" Class="flex-grow-1"
+                   Disabled="@(Disabled || _busy)">
+            @(Item.HasPhoto ? "Zrób ponownie" : "Dodaj zdjęcie")
+        </MudButton>
+
+        <MudButton HtmlTag="label" for="@GalleryId" Variant="Variant.Text" Color="Color.Default"
+                   StartIcon="@Icons.Material.Filled.PhotoLibrary" Size="Size.Large"
+                   Disabled="@(Disabled || _busy)">
+            Z pamięci
+        </MudButton>
+
+        @if (Item.HasPhoto)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" aria-label="Usuń zdjęcie"
+                           Disabled="@_busy" OnClick="RemoveAsync" />
+        }
+    </MudStack>
+
+    <InputFile id="@CameraId" OnChange="OnFileSelectedAsync" accept="image/*" capture="environment" hidden />
+    <InputFile id="@GalleryId" OnChange="OnFileSelectedAsync" accept="image/*" hidden />
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public FormItem Item { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Zdjęcie dodano, zastąpiono albo usunięto. Rodzic zapisuje wpis roboczy od razu.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _busy;
+    private string? _error;
+
+    // ID muszą być unikalne na stronie (wiele pozycji = wiele pól pliku).
+    private string CameraId => $"cam-{Item.ClientId:N}";
+    private string GalleryId => $"gal-{Item.ClientId:N}";
+
+    private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        var file = e.File;
+
+        if (file.Size > PhotoService.MaxUploadBytes)
+        {
+            _error = $"Zdjęcie jest za duże (maks. {PhotoService.MaxUploadBytes / (1024 * 1024)} MB). Zrób je w niższej rozdzielczości.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            // +1: nadmiar wykryje serwis i poda czytelny komunikat (patrz IPhotoStorage.MaxUploadBytes).
+            await using var stream = file.OpenReadStream(PhotoService.MaxUploadBytes + 1);
+            var result = await PhotoService.AttachAsync(Item, stream);
+
+            if (result.Success) await OnChanged.InvokeAsync();
+            else _error = result.ErrorMessage;
+        }
+        catch (OperationCanceledException)
+        {
+            // Połączenie z telefonem zerwane w trakcie wysyłania: nic do pokazania.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Błąd wysyłania zdjęcia z przeglądarki");
+            _error = "Nie udało się wysłać zdjęcia. Sprawdź połączenie z Wi-Fi i spróbuj ponownie.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RemoveAsync()
+    {
+        PhotoService.Remove(Item);
+        await OnChanged.InvokeAsync();
+    }
+}

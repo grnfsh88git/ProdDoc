@@ -1,0 +1,127 @@
+@page "/wpisy/{Id:int}"
+@using System.Globalization
+@inject IEntryQueryService Query
+
+<PageTitle>Wpis @Id</PageTitle>
+
+@* Podgląd jednego zapisanego wpisu (tylko odczyt). Zdjęcia: dotknięcie otwiera je na cały ekran,
+   kolejne dotknięcie zamyka. *@
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="pa-3">
+
+    <MudButton Href="/wpisy" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Class="mb-2">
+        Lista wpisów
+    </MudButton>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Class="my-4" />
+    }
+    else if (_error is not null)
+    {
+        <MudAlert Severity="@(_notFound ? Severity.Warning : Severity.Error)" Class="mb-3">
+            @_error
+            @if (!_notFound)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Error" Class="mt-2" OnClick="LoadAsync">Spróbuj ponownie</MudButton>
+            }
+        </MudAlert>
+    }
+    else if (_entry is not null)
+    {
+        <MudText Typo="Typo.h6">Wpis nr @_entry.Id</MudText>
+        <MudText Typo="Typo.caption" Class="mb-3">@_entry.CreatedAt.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</MudText>
+
+        @* Kolejność jak w formularzu. Sekcje opcjonalne, których we wpisie nie ma, się nie pokazują. *@
+        @if (_entry.Injector is not null)
+        {
+            <EntryItemCard Title="1. Wtryskarka" Item="_entry.Injector" OnPhotoClick="OpenPhoto" />
+        }
+        @if (_entry.Robot is not null)
+        {
+            <EntryItemCard Title="2. Robot" Item="_entry.Robot" OnPhotoClick="OpenPhoto" />
+        }
+        @if (_entry.Mold is not null)
+        {
+            <EntryItemCard Title="3. Forma" Item="_entry.Mold" OnPhotoClick="OpenPhoto" />
+        }
+
+        @for (var i = 0; i < _entry.Grippers.Count; i++)
+        {
+            <EntryItemCard Title="@($"4. Chwytak {i + 1}")" Item="_entry.Grippers[i]" OnPhotoClick="OpenPhoto" />
+        }
+
+        @for (var i = 0; i < _entry.Peripherals.Count; i++)
+        {
+            <EntryItemCard Title="@($"5. Peryferia {i + 1}")" Item="_entry.Peripherals[i]" OnPhotoClick="OpenPhoto" />
+        }
+
+        @if (_entry.Parameters is not null)
+        {
+            <EntryItemCard Title="6. Parametry wtryskarki" Item="_entry.Parameters" OnPhotoClick="OpenPhoto" />
+        }
+    }
+
+</MudContainer>
+
+@* Zdjęcie na cały ekran: ciemne tło, dotknięcie w dowolnym miejscu zamyka. *@
+<MudOverlay Visible="@(_photoFileName is not null)" DarkBackground="true" ZIndex="2000" OnClick="ClosePhoto">
+    @if (_photoFileName is not null)
+    {
+        <div class="photo-full">
+            <img src="@PhotoOptions.UrlFor(_photoFileName)" alt="Zdjęcie" />
+        </div>
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Inherit" aria-label="Zamknij"
+                       Style="position: fixed; top: 8px; right: 8px; color: white;" OnClick="ClosePhoto" />
+    }
+</MudOverlay>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private EntryDetails? _entry;
+    private bool _loading = true;
+    private bool _notFound;
+    private string? _error;
+    private string? _photoFileName;
+    private int _loadedId;
+    private int _ticket;
+
+    // Parametr trasy może się zmienić bez tworzenia komponentu od nowa (nawigacja /wpisy/5 -> /wpisy/6),
+    // dlatego ładujemy w OnParametersSet, a nie w OnInitialized.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id == _loadedId) return;
+        _loadedId = Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var ticket = ++_ticket;
+        _loading = true;
+        _error = null;
+        _notFound = false;
+        _entry = null;
+        _photoFileName = null;
+
+        var result = await Query.GetAsync(Id);
+        if (ticket != _ticket) return;
+
+        _loading = false;
+        if (result.Success)
+        {
+            _entry = result.Value;
+        }
+        else
+        {
+            _error = result.ErrorMessage;
+            // Odróżniamy "nie ma takiego wpisu" (ponawianie nic nie da) od awarii bazy (ponowienie ma sens).
+            _notFound = result.ErrorMessage == EntryQueryService.NotFoundMessage;
+        }
+    }
+
+    private void OpenPhoto(string fileName) => _photoFileName = fileName;
+
+    private void ClosePhoto() => _photoFileName = null;
+}

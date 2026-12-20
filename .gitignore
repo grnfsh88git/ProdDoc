@@ -1,0 +1,41 @@
+# Pliki, których nie wrzucamy do repozytorium (projekt .NET / Visual Studio).
+# Możesz go zastąpić pełnym wzorcem z: dotnet new gitignore
+
+# Wyniki budowania i publikacji
+[Bb]in/
+[Oo]bj/
+publish/
+artifacts/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Testy
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+coverage*.xml
+
+# Logi (Serilog w trybie Development zapisuje do ProdDoc.Web/logs)
+[Ll]og/
+[Ll]ogs/
+*.log
+
+# NuGet
+*.nupkg
+*.snupkg
+project.lock.json
+
+# Pliki systemowe
+Thumbs.db
+.DS_Store
+
+# Lokalne ustawienia, których nie commitujemy (jeśli ich kiedyś użyjesz)
+appsettings.Local.json
+*.pubxml.user

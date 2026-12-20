@@ -1,0 +1,24 @@
+/* Karta wpisu to link: bez podkreślenia i w kolorze tekstu, całość klikalna. */
+.entry-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+}
+
+/* Miniaturki w jednym rzędzie. Przy braku miejsca zawijają się do następnego. */
+.entry-thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+/* Zdjęcie to pełny plik (do 1600 px), tu tylko pomniejszony stylem. Dlatego loading="lazy"
+   i limit ThumbnailsPerEntry. Przy słabym Wi-Fi ustaw ThumbnailsPerEntry = 0. */
+.entry-thumb {
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 4px;
+    background: rgba(128, 128, 128, 0.15);
+}

@@ -1,0 +1,17 @@
+/* Przycisk-opakowanie na zdjęcie: czysty, bez ramki, cały obrazek jest powierzchnią dotyku. */
+.photo-button {
+    border: 0;
+    padding: 0;
+    background: none;
+    cursor: zoom-in;
+    align-self: flex-start;
+    max-width: 100%;
+}
+
+.entry-photo {
+    display: block;
+    max-width: 100%;
+    max-height: 320px;
+    object-fit: contain;
+    border-radius: 4px;
+}
