@@ -95,9 +95,10 @@
             {
                 <a href="@($"/wpisy/{entry.Id}")" class="entry-link">
                     <MudPaper Class="pa-3 mb-3" Elevation="2">
-                        <MudText Typo="Typo.caption">Wpis nr @entry.Id · @entry.CreatedAt.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</MudText>
+                        <MudText Typo="Typo.caption">Wpis nr @entry.Id · @entry.CreatedAt.ToString("dd.MM.yyyy HH:mm" , CultureInfo.InvariantCulture)</MudText>
                         <MudText Typo="Typo.subtitle1"><b>@(entry.Injector ?? "—")</b></MudText>
                         <MudText Typo="Typo.body2">Forma: @(entry.Mold ?? "—")</MudText>
+                        <MudText Typo="Typo.body2">Praca z robotem: @(entry.HasRobot == true ? "Tak" : (entry.HasRobot == false ? "Nie" : "Brak danych"))</MudText>
 
                         @if (entry.PhotoCount > 0)
                         {

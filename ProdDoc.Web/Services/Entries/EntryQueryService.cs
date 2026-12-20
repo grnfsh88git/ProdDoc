@@ -63,6 +63,7 @@ public sealed class EntryQueryService : IEntryQueryService
                 {
                     d.Id,
                     d.CreatedAt,
+                    d.HasRobot,
                     Injector = d.Items.Where(i => i.Section == DocumentationSection.Injector)
                                       .Select(i => i.DisplayName).FirstOrDefault(),
                     Mold = d.Items.Where(i => i.Section == DocumentationSection.Mold)
@@ -75,7 +76,7 @@ public sealed class EntryQueryService : IEntryQueryService
 
             var items = rows
                 .Select(r => new EntryListItem(
-                    r.Id, r.CreatedAt, r.Injector, r.Mold, r.PhotoCount,
+                    r.Id, r.CreatedAt, r.HasRobot, r.Injector, r.Mold, r.PhotoCount,
                     thumbnails.GetValueOrDefault(r.Id) ?? (IReadOnlyList<string>)Array.Empty<string>()))
                 .ToList();
 
@@ -107,6 +108,7 @@ public sealed class EntryQueryService : IEntryQueryService
             var details = new EntryDetails(
                 doc.Id,
                 doc.CreatedAt,
+                doc.HasRobot,
                 Injector: Single(items, DocumentationSection.Injector),
                 Robot: Single(items, DocumentationSection.Robot),
                 Mold: Single(items, DocumentationSection.Mold),

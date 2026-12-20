@@ -65,11 +65,19 @@ else
                      Selected="@((InjectorOption? o) => OnInjectorSelected(o))" />
     </ItemCard>
 
+
+
+
     @* 2. Robot: wynika z wtryskarki, nie wybieramy go ręcznie *@
-    <ItemCard Title="2. Robot" Item="_form.Robot" DisabledHint="Robot ustawi się po wybraniu wtryskarki z robotem."
-              OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync">
-        <MudText Typo="Typo.body1">@RobotText</MudText>
-    </ItemCard>
+
+
+            <ItemCard Title="2 Robot" Item="_form.Robot" DisabledHint="Robot ustawi się po wybraniu wtryskarki z robotem."
+                      OnChanged="NotifyChanged" OnPhotoChanged="OnPhotoChangedAsync">
+                <MudText Typo="Typo.body1">@RobotText</MudText>
+            </ItemCard>
+
+
+
 
     @* 3. Forma *@
     <ItemCard Title="3. Forma" Item="_form.Mold" DisabledHint="Najpierw wybierz formę."

@@ -30,6 +30,10 @@
     else if (_entry is not null)
     {
         <MudText Typo="Typo.h6">Wpis nr @_entry.Id</MudText>
+        <MudText Typo="Typo.h6">
+            Praca z robotem: @(_entry.HasRobot == true ? "Tak" : (_entry.HasRobot == false ? "Nie" : "Brak danych"))
+
+        </MudText>
         <MudText Typo="Typo.caption" Class="mb-3">@_entry.CreatedAt.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</MudText>
 
         @* Kolejność jak w formularzu. Sekcje opcjonalne, których we wpisie nie ma, się nie pokazują. *@

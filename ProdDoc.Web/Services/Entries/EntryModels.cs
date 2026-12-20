@@ -48,6 +48,7 @@ public sealed record EntryFilter(
 public sealed record EntryListItem(
     int Id,
     DateTime CreatedAt,
+    bool? HasRobot,
     string? Injector,
     string? Mold,
     int PhotoCount,
@@ -70,6 +71,7 @@ public sealed record EntryItemView(
 public sealed record EntryDetails(
     int Id,
     DateTime CreatedAt,
+    bool? HasRobot,
     EntryItemView? Injector,
     EntryItemView? Robot,
     EntryItemView? Mold,

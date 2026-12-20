@@ -12,6 +12,7 @@ public class Documentation
     public DocumentationStatus Status { get; set; }
 
     public List<DocumentationItem> Items { get; set; } = new();
+    public bool? HasRobot { get; set; }
 }
 
 public enum DocumentationStatus : byte
